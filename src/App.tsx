@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Heart, Music2, VolumeX, Sparkles, ArrowDown, X } from "lucide-react";
 import { memories, promises } from "./data";
@@ -37,9 +37,18 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    const audio = document.querySelector<HTMLAudioElement>("#our-song");
+    if (!audio) return;
+    audio.play().then(() => setMusicOn(true)).catch(() => {
+      const resume = () => { audio.play().then(() => setMusicOn(true)); document.removeEventListener("click", resume); };
+      document.addEventListener("click", resume);
+    });
+  }, []);
+
   return (
     <main>
-      <audio id="our-song" src="/audio/our-song.mp3" loop preload="none" />
+      <audio id="our-song" src="/audio/pietix-cinematic-romantic-break-1-527258.mp3" loop preload="none" />
       <Stars />
       <button className="music" onClick={toggleMusic} aria-label={musicOn ? "Pause music" : "Play music"}>
         {musicOn ? <Music2 size={18} /> : <VolumeX size={18} />}
@@ -50,7 +59,7 @@ export default function App() {
         <motion.div className="moon" animate={{ y: [0, -9, 0] }} transition={{ duration: 6, repeat: Infinity }} />
         <motion.div className="hero-copy" initial="hidden" animate="visible" variants={fadeUp}>
           <p className="eyebrow"><Sparkles size={14} /> A LITTLE UNIVERSE, MADE FOR YOU</p>
-          <h1>2027, with<br /><em>my Muchchu.</em></h1>
+          <h1>2027, with<br /><em>my Ritz.</em></h1>
           <p className="lead">Some years are special. Some people make every year special.</p>
           {!entered ? <button className="primary" onClick={() => { setEntered(true); document.querySelector("#universe")?.scrollIntoView({ behavior: "smooth" }); }}>Enter our little universe <Heart size={16} /></button>
             : <a className="text-link" href="#universe">Our story begins here <ArrowDown size={15} /></a>}
@@ -121,7 +130,7 @@ export default function App() {
         </motion.div>
       </section>
 
-      <footer>MADE WITH LOVE, FOR MY MUCHCHU · 2027</footer>
+      <footer>MADE WITH LOVE, FOR MY RITZ · 2027</footer>
 
       <AnimatePresence>
         {openPromise !== null && <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpenPromise(null)}>
@@ -135,7 +144,7 @@ export default function App() {
           <motion.div className="modal letter" initial={{ scale: .92, y: 12 }} animate={{ scale: 1, y: 0 }} exit={{ scale: .92 }} onClick={e => e.stopPropagation()}>
             <button className="close" onClick={() => setShowLetter(false)} aria-label="Close"><X /></button>
             <Heart className="letter-heart" fill="currentColor" />
-            <p className="eyebrow">TO MY MUCHCHU</p><h3>My favourite part of every year is you.</h3>
+            <p className="eyebrow">TO MY RITZ</p><h3>My favourite part of every year is you.</h3>
             <p>Thank you for being part of my world. I hope 2027 gives us more reasons to laugh, more memories to keep, more patience on difficult days, and more quiet moments where simply being together is enough.</p>
             <p>Here's to growing, learning, and choosing each other — one ordinary, extraordinary day at a time.</p>
             <p className="letter-sign">Happy New Year, my love. ❤️</p>
