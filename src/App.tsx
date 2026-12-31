@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Heart, Music2, VolumeX, Sparkles, ArrowDown, X } from "lucide-react";
 import { memories, promises } from "./data";
@@ -21,11 +21,93 @@ function Stars() {
   )}</div>;
 }
 
+const TARGET = new Date("2027-01-01T00:00:00");
+
+function useCountdown() {
+  const calc = () => {
+    const diff = TARGET.getTime() - Date.now();
+    if (diff <= 0) return null;
+    const s = Math.floor(diff / 1000);
+    return { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
+  };
+  const [time, setTime] = useState(calc);
+  useEffect(() => {
+    const id = setInterval(() => setTime(calc()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  return time;
+}
+
+function Fireworks({ active }: { active: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const particles = useRef<{ x: number; y: number; vx: number; vy: number; alpha: number; color: string; size: number }[]>([]);
+  const raf = useRef<number>(0);
+
+  const burst = useCallback(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const colors = ["#e8a0ad", "#ffd700", "#b8a8d8", "#96c4b0", "#ffffff", "#ffb347"];
+    for (let b = 0; b < 6; b++) {
+      const bx = Math.random() * canvas.width;
+      const by = Math.random() * canvas.height * 0.6;
+      for (let p = 0; p < 55; p++) {
+        const angle = (Math.PI * 2 * p) / 55;
+        const speed = 2 + Math.random() * 4;
+        particles.current.push({ x: bx, y: by, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, alpha: 1, color: colors[Math.floor(Math.random() * colors.length)], size: 2 + Math.random() * 2 });
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d")!;
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    burst();
+    const interval = setInterval(burst, 800);
+    const stop = setTimeout(() => clearInterval(interval), 6000);
+
+    const draw = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.current = particles.current.filter(p => p.alpha > 0.02);
+      for (const p of particles.current) {
+        p.x += p.vx; p.y += p.vy; p.vy += 0.07; p.alpha -= 0.013;
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      raf.current = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(raf.current); clearInterval(interval); clearTimeout(stop); };
+  }, [active, burst]);
+
+  if (!active) return null;
+  return <canvas ref={canvasRef} className="fireworks-canvas" aria-hidden="true" />;
+}
+
 export default function App() {
   const [entered, setEntered] = useState(false);
   const [musicOn, setMusicOn] = useState(false);
   const [openPromise, setOpenPromise] = useState<number | null>(null);
   const [showLetter, setShowLetter] = useState(false);
+  const [showMidnight, setShowMidnight] = useState(false);
+  const [fireworks, setFireworks] = useState(false);
+  const countdown = useCountdown();
+
+  useEffect(() => {
+    if (countdown === null && !showMidnight) {
+      setShowMidnight(true);
+      setFireworks(true);
+      setTimeout(() => setFireworks(false), 7000);
+    }
+  }, [countdown]);
 
   const toggleMusic = async () => {
     const audio = document.querySelector<HTMLAudioElement>("#our-song");
@@ -50,6 +132,7 @@ export default function App() {
     <main>
       <audio id="our-song" src="/audio/pietix-cinematic-romantic-break-1-527258.mp3" loop preload="none" />
       <Stars />
+      <Fireworks active={fireworks} />
       <button className="music" onClick={toggleMusic} aria-label={musicOn ? "Pause music" : "Play music"}>
         {musicOn ? <Music2 size={18} /> : <VolumeX size={18} />}
         <span>{musicOn ? "Music on" : "Play our song"}</span>
@@ -61,6 +144,18 @@ export default function App() {
           <p className="eyebrow"><Sparkles size={14} /> A LITTLE UNIVERSE, MADE FOR YOU</p>
           <h1>2027, with<br /><em>my Ritz.</em></h1>
           <p className="lead">Some years are special. Some people make every year special.</p>
+          {countdown && (
+            <div className="countdown">
+              {([{ v: countdown.d, l: "days" }, { v: countdown.h, l: "hrs" }, { v: countdown.m, l: "min" }, { v: countdown.s, l: "sec" }] as const).map(({ v, l }) => (
+                <div className="cd-unit" key={l}>
+                  <AnimatePresence mode="popLayout">
+                    <motion.span key={v} className="cd-num" initial={{ y: -18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 18, opacity: 0 }} transition={{ duration: 0.25 }}>{String(v).padStart(2, "0")}</motion.span>
+                  </AnimatePresence>
+                  <span className="cd-label">{l}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {!entered ? <button className="primary" onClick={() => { setEntered(true); document.querySelector("#universe")?.scrollIntoView({ behavior: "smooth" }); }}>Enter our little universe <Heart size={16} /></button>
             : <a className="text-link" href="#universe">Our story begins here <ArrowDown size={15} /></a>}
         </motion.div>
@@ -88,6 +183,24 @@ export default function App() {
             <p className="memory-date">{memory.date}</p><p className="memory-caption">{memory.caption}</p>
           </motion.article>)}
         </div>
+      </section>
+
+      <section className="section video-section" id="our-moment">
+        <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUp}>
+          <p className="eyebrow"><Heart size={14} /> A MOMENT I WANT YOU TO KEEP</p>
+          <h2>Some things are<br /><em>too beautiful for words.</em></h2>
+          <p className="section-copy">So I'll let this speak instead.</p>
+        </motion.div>
+        <motion.div className="video-wrap" initial={{ opacity: 0, scale: 0.97 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ duration: 1, ease: "easeOut" }}>
+          <video
+            src="/video/VID_20261231_063716_005 (1).mp4"
+            controls
+            playsInline
+            preload="metadata"
+            className="the-video"
+          />
+          <p className="video-caption">31 December 2026 · The last night of our year ✦</p>
+        </motion.div>
       </section>
 
       <section className="section promises" id="promises">
@@ -131,6 +244,21 @@ export default function App() {
       </section>
 
       <footer>MADE WITH LOVE, FOR MY RITZ · 2027</footer>
+
+      <AnimatePresence>
+        {showMidnight && (
+          <motion.div className="midnight-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowMidnight(false)}>
+            <motion.div className="midnight-modal" initial={{ scale: 0.85, y: 30 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.85 }} onClick={e => e.stopPropagation()}>
+              <button className="close" onClick={() => setShowMidnight(false)} aria-label="Close"><X /></button>
+              <div className="midnight-firework">🎆</div>
+              <p className="eyebrow" style={{ justifyContent: "center" }}><Sparkles size={13} /> IT'S FINALLY HERE</p>
+              <h2 className="midnight-title">Happy New Year,<br /><em>my Ritz.</em></h2>
+              <p className="midnight-sub">2027 is ours. Every single day of it.</p>
+              <Heart className="midnight-heart" fill="currentColor" size={28} />
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {openPromise !== null && <motion.div className="modal-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpenPromise(null)}>
